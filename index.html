@@ -564,8 +564,9 @@
                         <input type="number" id="pdi-dec-input-sla" value="3" placeholder="Sisa hari SLA..." class="w-full p-2 border rounded focus:ring-1 focus:ring-toyota-red focus:outline-none" oninput="updatePdiDecisionPreview()">
                     </div>
                     <div>
-                        <label class="block font-bold text-gray-700 mb-1">Upload Foto Bukti Defect <span class="text-red-500">*</span>:</label>
-                        <input type="file" id="pdi-dec-input-foto" accept="image/*" class="w-full p-1.5 border border-gray-400 rounded focus:ring-1 focus:ring-toyota-red focus:outline-none" required onchange="handlePdiPhotoUpload(event)">
+                        <label class="block font-bold text-gray-700 mb-1">Upload Foto Bukti Defect (maks. 4 foto sekaligus) <span class="text-red-500">*</span>:</label>
+                        <input type="file" id="pdi-dec-input-foto" accept="image/*" multiple class="w-full p-1.5 border border-gray-400 rounded focus:ring-1 focus:ring-toyota-red focus:outline-none" required onchange="handlePdiPhotoUpload(event)">
+                        <p id="pdi-dec-foto-count" class="text-[10px] mt-1 text-gray-500">Pilih 1 sampai 4 foto sekaligus (0/4 dipilih).</p>
                     </div>
                     <div class="md:col-span-3">
                         <label class="block font-bold text-gray-700 mb-1">Catatan Inspector / Detail Kerusakan:</label>
@@ -629,14 +630,20 @@
 
                     <div id="pdi-dec-foto-container" class="border rounded p-3 text-center print-avoid-break">
                         <p class="text-[11px] font-bold text-gray-700 mb-2">Lampiran Bukti Foto Fisik Defect Unit:</p>
-                        <img id="pdi-dec-foto-img" src="" alt="Belum ada foto yang diupload" class="mx-auto rounded border" style="max-height: 250px; object-fit: contain;">
+                        <p id="pdi-dec-foto-empty" class="text-[11px] text-gray-400 italic py-4">Belum ada foto yang diupload</p>
+                        <div id="pdi-dec-foto-grid" class="grid grid-cols-2 gap-2">
+                            <div id="pdi-dec-foto-slot-1" class="hidden border rounded p-1 print-avoid-break"><img id="pdi-dec-foto-img-1" src="" alt="Foto 1" class="mx-auto rounded" style="height: 170px; width: 100%; object-fit: contain;"><p class="text-[9px] text-gray-500 mt-1">Foto 1</p></div>
+                            <div id="pdi-dec-foto-slot-2" class="hidden border rounded p-1 print-avoid-break"><img id="pdi-dec-foto-img-2" src="" alt="Foto 2" class="mx-auto rounded" style="height: 170px; width: 100%; object-fit: contain;"><p class="text-[9px] text-gray-500 mt-1">Foto 2</p></div>
+                            <div id="pdi-dec-foto-slot-3" class="hidden border rounded p-1 print-avoid-break"><img id="pdi-dec-foto-img-3" src="" alt="Foto 3" class="mx-auto rounded" style="height: 170px; width: 100%; object-fit: contain;"><p class="text-[9px] text-gray-500 mt-1">Foto 3</p></div>
+                            <div id="pdi-dec-foto-slot-4" class="hidden border rounded p-1 print-avoid-break"><img id="pdi-dec-foto-img-4" src="" alt="Foto 4" class="mx-auto rounded" style="height: 170px; width: 100%; object-fit: contain;"><p class="text-[9px] text-gray-500 mt-1">Foto 4</p></div>
+                        </div>
                     </div>
 
                     <div class="grid grid-cols-3 gap-2 text-center text-[10px] pt-4 print-avoid-break">
                         <div>
-                            <p class="font-bold">Inspector PDS:</p>
+                            <p class="font-bold">PDS:</p>
                             <div class="h-12"></div>
-                            <p class="border-t pt-1 font-bold w-32 mx-auto">( PDS Inspector )</p>
+                            <p class="border-t pt-1 font-bold w-32 mx-auto">( PDS  )</p>
                         </div>
                         <div>
                             <p class="font-bold">Menyetujui:</p>
@@ -1430,12 +1437,56 @@
                 }).catch(err => alert("Gagal menarik data unit."));
         }
 
+        // Daftar foto bukti defect (maks. 4). pdiDecisionPhotoBase64 tetap diisi foto pertama
+        // agar validasi di fungsi cetak/PDF yang sudah ada tetap berjalan tanpa diubah.
+        var pdiDecisionPhotos = [];
+
+        function compressPdiPhoto(file) {
+            return new Promise(function(resolve, reject) {
+                var reader = new FileReader();
+                reader.onerror = reject;
+                reader.onload = function(e) {
+                    var img = new Image();
+                    img.onerror = reject;
+                    img.onload = function() {
+                        var maxSize = 1200;
+                        var ratio = Math.min(1, maxSize / Math.max(img.width, img.height));
+                        var canvas = document.createElement("canvas");
+                        canvas.width = Math.round(img.width * ratio);
+                        canvas.height = Math.round(img.height * ratio);
+                        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL("image/jpeg", 0.85));
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
         function handlePdiPhotoUpload(event) {
-            const file = event.target.files[0];
-            if (!file) { pdiDecisionPhotoBase64 = ""; updatePdiDecisionPreview(); return; }
-            const reader = new FileReader();
-            reader.onload = function(e) { pdiDecisionPhotoBase64 = e.target.result; updatePdiDecisionPreview(); };
-            reader.readAsDataURL(file);
+            var files = Array.from(event.target.files || []);
+            if (files.length === 0) {
+                pdiDecisionPhotos = [];
+                pdiDecisionPhotoBase64 = "";
+                updatePdiDecisionPreview();
+                return;
+            }
+            if (files.length > 4) {
+                alert("Maksimal 4 foto. Hanya 4 foto pertama yang akan digunakan.");
+                files = files.slice(0, 4);
+            }
+            Promise.all(files.map(compressPdiPhoto))
+                .then(function(results) {
+                    pdiDecisionPhotos = results;
+                    pdiDecisionPhotoBase64 = results[0] || "";
+                    updatePdiDecisionPreview();
+                })
+                .catch(function() {
+                    alert("Gagal membaca salah satu foto. Silakan pilih ulang foto.");
+                    pdiDecisionPhotos = [];
+                    pdiDecisionPhotoBase64 = "";
+                    updatePdiDecisionPreview();
+                });
         }
 
         function tentukanKeputusanOtomatis(biaya, sla, tingkat) {
@@ -1468,8 +1519,17 @@
             document.getElementById("pdi-dec-disp-keputusan").innerText = keputusan;
             document.getElementById("pdi-dec-disp-catatan").innerText = catatan;
             
-            var fotoImg = document.getElementById("pdi-dec-foto-img");
-            fotoImg.src = pdiDecisionPhotoBase64 ? pdiDecisionPhotoBase64 : "";
+            for (var f = 1; f <= 4; f++) {
+                var slot = document.getElementById("pdi-dec-foto-slot-" + f);
+                var imgEl = document.getElementById("pdi-dec-foto-img-" + f);
+                var src = pdiDecisionPhotos[f - 1];
+                if (src) { imgEl.src = src; slot.classList.remove("hidden"); }
+                else { imgEl.removeAttribute("src"); slot.classList.add("hidden"); }
+            }
+            var fotoEmpty = document.getElementById("pdi-dec-foto-empty");
+            if (fotoEmpty) fotoEmpty.style.display = pdiDecisionPhotos.length ? "none" : "block";
+            var fotoCount = document.getElementById("pdi-dec-foto-count");
+            if (fotoCount) fotoCount.innerText = "Pilih 1 sampai 4 foto sekaligus (" + pdiDecisionPhotos.length + "/4 dipilih).";
             setTodayDateForDocs();
         }
 
