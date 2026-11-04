@@ -554,6 +554,10 @@
                             <option value="Body Repair Internal">Body Repair Internal</option>
                         </select>
                         <p id="pdi-dec-auto-note" class="text-[10px] mt-1 text-gray-500"></p>
+                        <button type="button" id="pdi-dec-ai-btn" onclick="requestPdiAiDecision()" class="mt-2 w-full bg-toyota-dark hover:bg-black text-white px-3 py-2 rounded-lg text-xs font-bold transition">
+                            <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Minta Keputusan AI
+                        </button>
+                        <div id="pdi-dec-ai-box" class="hidden mt-2 p-2 rounded border text-[11px] space-y-1"></div>
                     </div>
                     <div>
                         <label class="block font-bold text-gray-700 mb-1">Estimasi Biaya Perbaikan (Rp):</label>
@@ -626,6 +630,7 @@
                         <p class="text-[10px] font-bold text-toyota-red uppercase">Keputusan Jalur Perbaikan Resmi:</p>
                         <h3 id="pdi-dec-disp-keputusan" class="font-extrabold text-sm text-gray-900">-</h3>
                         <p class="text-[11px] text-gray-700 mt-1">Catatan Inspector: <span id="pdi-dec-disp-catatan" class="italic">-</span></p>
+                        <p id="pdi-dec-disp-ai" class="hidden text-[11px] text-gray-700 mt-1">Dasar Keputusan: <span id="pdi-dec-disp-alasan" class="italic">-</span> <span id="pdi-dec-disp-ai-meta" class="text-[10px] text-gray-500"></span></p>
                     </div>
 
                     <div id="pdi-dec-foto-container" class="border rounded p-3 text-center print-avoid-break">
@@ -641,9 +646,9 @@
 
                     <div class="grid grid-cols-3 gap-2 text-center text-[10px] pt-4 print-avoid-break">
                         <div>
-                            <p class="font-bold">PDS:</p>
+                            <p class="font-bold">Inspector PDS:</p>
                             <div class="h-12"></div>
-                            <p class="border-t pt-1 font-bold w-32 mx-auto">( PDS  )</p>
+                            <p class="border-t pt-1 font-bold w-32 mx-auto">( PDS Inspector )</p>
                         </div>
                         <div>
                             <p class="font-bold">Menyetujui:</p>
@@ -1437,6 +1442,86 @@
                 }).catch(err => alert("Gagal menarik data unit."));
         }
 
+        // ===== Keputusan PDI oleh AI (Groq lewat Apps Script) =====
+        var pdiAiResult = null;
+        var pdiAiSignature = "";
+
+        function pdiEsc(t) {
+            return String(t == null ? "" : t).replace(/[&<>"']/g, function(c) {
+                return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+            });
+        }
+
+        // Tanda data yang dipakai AI; jika berubah, hasil AI dianggap kedaluwarsa
+        function pdiInputSignature() {
+            return [
+                document.getElementById("pdi-dec-input-tipe").value,
+                document.getElementById("pdi-dec-input-tingkat").value,
+                parseFloat(document.getElementById("pdi-dec-input-biaya").value) || 0,
+                parseInt(document.getElementById("pdi-dec-input-sla").value) || 0,
+                pdiDecisionPhotos.map(function(p) { return p.length; }).join(",")
+            ].join("|");
+        }
+
+        function renderPdiAiResult(aiValid) {
+            var box = document.getElementById("pdi-dec-ai-box");
+            var dispWrap = document.getElementById("pdi-dec-disp-ai");
+            if (!box || !dispWrap) return;
+            if (!aiValid) {
+                box.classList.add("hidden");
+                dispWrap.classList.add("hidden");
+                return;
+            }
+            var r = pdiAiResult;
+            var warn = r.perluReview;
+            box.className = "mt-2 p-2 rounded border text-[11px] space-y-1 " + (warn ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-green-50 border-green-300 text-green-900");
+            box.innerHTML =
+                '<p><b>Alasan:</b> ' + pdiEsc(r.alasan) + '</p>' +
+                '<p><b>Temuan foto:</b> ' + pdiEsc(r.temuanFoto) + ' (kesesuaian dengan input: ' + pdiEsc(r.kesesuaianFoto) + ')</p>' +
+                '<p><b>Keyakinan:</b> ' + (r.keyakinan === "" ? "-" : pdiEsc(r.keyakinan) + "%") + '</p>' +
+                (warn ? '<p class="font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Perlu verifikasi manual oleh inspector sebelum keputusan dipakai.</p>' : '');
+            box.classList.remove("hidden");
+
+            document.getElementById("pdi-dec-disp-alasan").innerText = r.alasan;
+            document.getElementById("pdi-dec-disp-ai-meta").innerText = "(" + r.sumber + (r.keyakinan !== "" ? ", keyakinan " + r.keyakinan + "%" : "") + ")";
+            dispWrap.classList.remove("hidden");
+        }
+
+        function requestPdiAiDecision() {
+            var vin = document.getElementById("pdi-dec-vin").innerText;
+            if (!vin || vin === "-") { alert("Tarik data unit kendaraan terlebih dahulu!"); return; }
+            if (!pdiDecisionPhotos.length) { alert("Upload minimal 1 foto bukti defect terlebih dahulu!"); return; }
+
+            var btn = document.getElementById("pdi-dec-ai-btn");
+            var originalHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> AI sedang menganalisis...';
+
+            var signature = pdiInputSignature();
+            var payload = {
+                action: "aiPdiDecision",
+                tipeDefect: document.getElementById("pdi-dec-input-tipe").value,
+                tingkatKerusakan: document.getElementById("pdi-dec-input-tingkat").value,
+                estimasiBiaya: parseFloat(document.getElementById("pdi-dec-input-biaya").value) || 0,
+                sla: parseInt(document.getElementById("pdi-dec-input-sla").value) || 0,
+                photos: pdiDecisionPhotos
+            };
+
+            fetch(API_URL, { method: "POST", body: JSON.stringify(payload) })
+                .then(function(res) { return res.json(); })
+                .then(function(res) {
+                    if (res.status === "success" && res.data && res.data.keputusan) {
+                        pdiAiResult = res.data;
+                        pdiAiSignature = signature;
+                        updatePdiDecisionPreview();
+                    } else {
+                        alert(res.message || "AI tidak mengembalikan keputusan.");
+                    }
+                })
+                .catch(function() { alert("Gagal menghubungi AI. Periksa koneksi dan konfigurasi Apps Script."); })
+                .finally(function() { btn.disabled = false; btn.innerHTML = originalHtml; });
+        }
+
         // Daftar foto bukti defect (maks. 4). pdiDecisionPhotoBase64 tetap diisi foto pertama
         // agar validasi di fungsi cetak/PDF yang sudah ada tetap berjalan tanpa diubah.
         var pdiDecisionPhotos = [];
@@ -1504,11 +1589,17 @@
             var sla = parseInt(document.getElementById("pdi-dec-input-sla").value) || 0;
             var selKeputusan = document.getElementById("pdi-dec-input-keputusan");
             var noteKeputusan = document.getElementById("pdi-dec-auto-note");
-            var keputusanOtomatis = tentukanKeputusanOtomatis(biaya, sla, tingkat);
-            selKeputusan.value = keputusanOtomatis;
+            var aiValid = !!pdiAiResult && pdiAiSignature === pdiInputSignature();
+            selKeputusan.value = aiValid ? pdiAiResult.keputusan : "";
             selKeputusan.disabled = true;
-            noteKeputusan.innerText = "Keputusan ditentukan otomatis oleh sistem sesuai aturan biaya, SLA, dan tingkat kerusakan.";
-            noteKeputusan.className = "text-[10px] mt-1 text-green-700 font-semibold";
+            if (aiValid) {
+                noteKeputusan.innerText = "Keputusan ditentukan oleh " + pdiAiResult.sumber + ".";
+                noteKeputusan.className = "text-[10px] mt-1 text-green-700 font-semibold";
+            } else {
+                noteKeputusan.innerText = pdiAiResult ? "Data berubah. Klik 'Minta Keputusan AI' lagi." : "Klik 'Minta Keputusan AI' setelah data dan foto lengkap.";
+                noteKeputusan.className = "text-[10px] mt-1 text-amber-700 font-semibold";
+            }
+            renderPdiAiResult(aiValid);
             var keputusan = selKeputusan.value || "- Belum Dipilih -";
             var catatan = document.getElementById("pdi-dec-input-catatan").value || "-";
 
@@ -1538,13 +1629,15 @@
             if (!vin || vin === "-") { alert("Tarik data unit kendaraan terlebih dahulu!"); return; }
 
             var keputusan = document.getElementById("pdi-dec-input-keputusan").value;
-            if (!keputusan) { alert("Pilih Keputusan Jalur Perbaikan terlebih dahulu!"); return; }
+            if (!keputusan) { alert("Klik 'Minta Keputusan AI' terlebih dahulu untuk mendapatkan Keputusan Jalur Perbaikan!"); return; }
             if (!pdiDecisionPhotoBase64) { alert("Upload Foto Bukti Defect wajib dilampirkan!"); return; }
 
             var payload = {
                 action: "savePdiDecision", noRangka: vin, tanggalInspeksi: new Date().toISOString().split('T')[0],
                 tipeDefect: document.getElementById("pdi-dec-input-tipe").value, tingkatKerusakan: document.getElementById("pdi-dec-input-tingkat").value,
-                estimasiBiaya: parseFloat(document.getElementById("pdi-dec-input-biaya").value) || 0, keputusanPerbaikan: keputusan
+                estimasiBiaya: parseFloat(document.getElementById("pdi-dec-input-biaya").value) || 0, keputusanPerbaikan: keputusan,
+                sumberKeputusan: pdiAiResult ? pdiAiResult.sumber : "", alasanAi: pdiAiResult ? pdiAiResult.alasan : "",
+                keyakinanAi: pdiAiResult && pdiAiResult.keyakinan !== "" ? pdiAiResult.keyakinan : ""
             };
 
             fetch(API_URL, { method: "POST", body: JSON.stringify(payload) })
