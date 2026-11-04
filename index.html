@@ -1487,6 +1487,35 @@
             dispWrap.classList.remove("hidden");
         }
 
+        function pdiLoadImg(src) {
+            return new Promise(function(resolve, reject) {
+                var im = new Image();
+                im.onload = function() { resolve(im); };
+                im.onerror = reject;
+                im.src = src;
+            });
+        }
+
+        // Model AI menerima maks. 3 gambar per request. Jika ada 4 foto, foto 3 dan 4 digabung berdampingan jadi 1 gambar.
+        function preparePdiAiPhotos() {
+            var ph = pdiDecisionPhotos.slice(0, 4);
+            if (ph.length <= 3) return Promise.resolve({ photos: ph, collage: false });
+            return Promise.all([pdiLoadImg(ph[2]), pdiLoadImg(ph[3])]).then(function(imgs) {
+                var h = 800, gap = 8;
+                var w0 = Math.round(imgs[0].width * h / imgs[0].height);
+                var w1 = Math.round(imgs[1].width * h / imgs[1].height);
+                var canvas = document.createElement("canvas");
+                canvas.width = w0 + gap + w1;
+                canvas.height = h;
+                var ctx = canvas.getContext("2d");
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(imgs[0], 0, 0, w0, h);
+                ctx.drawImage(imgs[1], w0 + gap, 0, w1, h);
+                return { photos: [ph[0], ph[1], canvas.toDataURL("image/jpeg", 0.85)], collage: true };
+            });
+        }
+
         function requestPdiAiDecision() {
             var vin = document.getElementById("pdi-dec-vin").innerText;
             if (!vin || vin === "-") { alert("Tarik data unit kendaraan terlebih dahulu!"); return; }
@@ -1498,16 +1527,19 @@
             btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> AI sedang menganalisis...';
 
             var signature = pdiInputSignature();
-            var payload = {
-                action: "aiPdiDecision",
-                tipeDefect: document.getElementById("pdi-dec-input-tipe").value,
-                tingkatKerusakan: document.getElementById("pdi-dec-input-tingkat").value,
-                estimasiBiaya: parseFloat(document.getElementById("pdi-dec-input-biaya").value) || 0,
-                sla: parseInt(document.getElementById("pdi-dec-input-sla").value) || 0,
-                photos: pdiDecisionPhotos
-            };
-
-            fetch(API_URL, { method: "POST", body: JSON.stringify(payload) })
+            preparePdiAiPhotos()
+                .then(function(prep) {
+                    var payload = {
+                        action: "aiPdiDecision",
+                        tipeDefect: document.getElementById("pdi-dec-input-tipe").value,
+                        tingkatKerusakan: document.getElementById("pdi-dec-input-tingkat").value,
+                        estimasiBiaya: parseFloat(document.getElementById("pdi-dec-input-biaya").value) || 0,
+                        sla: parseInt(document.getElementById("pdi-dec-input-sla").value) || 0,
+                        photos: prep.photos,
+                        collage: prep.collage
+                    };
+                    return fetch(API_URL, { method: "POST", body: JSON.stringify(payload) });
+                })
                 .then(function(res) { return res.json(); })
                 .then(function(res) {
                     if (res.status === "success" && res.data && res.data.keputusan) {
