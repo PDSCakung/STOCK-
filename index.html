@@ -867,8 +867,8 @@
                         <button onclick="saveStockOpnameReport()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition">
                             <i class="fa-solid fa-floppy-disk mr-1"></i> Simpan Hasil Opname
                         </button>
-                        <button onclick="exportOpnameCsv()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition">
-                            <i class="fa-solid fa-file-csv mr-1"></i> Export CSV
+                        <button onclick="exportOpnameExcel()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition">
+                            <i class="fa-solid fa-file-excel mr-1"></i> Download Excel
                         </button>
                     </div>
                 </div>
@@ -932,12 +932,13 @@
                                         <th class="p-2">Slot DB</th>
                                         <th class="p-2">Slot Fisik</th>
                                         <th class="p-2">Status Match</th>
+                                        <th class="p-2">Waktu Scan</th>
                                         <th class="p-2">Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody id="opname-table-body" class="divide-y divide-gray-200">
                                     <tr>
-                                        <td colspan="5" class="p-4 text-center text-gray-400">Belum ada unit yang di-scan.</td>
+                                        <td colspan="6" class="p-4 text-center text-gray-400">Belum ada unit yang di-scan.</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -2383,7 +2384,7 @@
             var slotDb = matchedUnit ? matchedUnit.slotYard : "Tidak Ada";
             var statusMatch = (matchedUnit && slotDb === slotFisik) ? "Sesuai (Match)" : (matchedUnit ? "Posisi Beda" : "Unknown");
 
-            opnameScanResults.unshift({ noRangka: vin, slotDb: slotDb, slotFisik: slotFisik || "-", statusMatch: statusMatch });
+            opnameScanResults.unshift({ noRangka: vin, slotDb: slotDb, slotFisik: slotFisik || "-", statusMatch: statusMatch, waktuScan: formatTglJamDetikLokal(new Date()) });
             renderOpnameTable();
             document.getElementById("opname-vin-input").value = "";
             document.getElementById("opname-slot-input").value = "";
@@ -2393,7 +2394,7 @@
             var tbody = document.getElementById("opname-table-body");
             tbody.innerHTML = "";
             if (opnameScanResults.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-gray-400">Belum ada unit yang di-scan.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="6" class="p-4 text-center text-gray-400">Belum ada unit yang di-scan.</td></tr>';
                 return;
             }
             opnameScanResults.forEach((item, idx) => {
@@ -2404,6 +2405,7 @@
                     <td class="p-2 text-xs">${item.slotDb}</td>
                     <td class="p-2 text-xs font-bold text-blue-600">${item.slotFisik}</td>
                     <td class="p-2"><span class="${badgeClass} text-[10px] px-2 py-0.5 rounded font-bold">${item.statusMatch}</span></td>
+                    <td class="p-2 text-[11px] text-gray-600 whitespace-nowrap">${item.waktuScan || '-'}</td>
                     <td class="p-2"><button onclick="opnameScanResults.splice(${idx},1); renderOpnameTable();" class="text-red-500 hover:text-red-700 text-xs"><i class="fa-solid fa-trash"></i></button></td>
                 `;
                 tbody.appendChild(tr);
@@ -2418,16 +2420,43 @@
             .catch(err => alert("Gagal menyimpan hasil Stock Opname."));
         }
 
-        function exportOpnameCsv() {
-            if (opnameScanResults.length === 0) { alert("Tidak ada data untuk diexport!"); return; }
-            var csvStr = "No_Rangka,Slot_DB,Slot_Fisik,Status_Match\n";
-            opnameScanResults.forEach(r => { csvStr += `${r.noRangka},${r.slotDb},${r.slotFisik},${r.statusMatch}\n`; });
-            var blob = new Blob([csvStr], { type: 'text/csv' });
-            var url = window.URL.createObjectURL(blob);
-            var a = document.createElement('a');
-            a.setAttribute('href', url);
-            a.setAttribute('download', 'Laporan_Stock_Opname_' + new Date().toISOString().split('T')[0] + '.csv');
-            a.click();
+        // dd-MM-yyyy HH:mm:ss (jam perangkat)
+        function formatTglJamDetikLokal(dt) {
+            var p = function(n) { return ("0" + n).slice(-2); };
+            return p(dt.getDate()) + "-" + p(dt.getMonth() + 1) + "-" + dt.getFullYear() + " " + p(dt.getHours()) + ":" + p(dt.getMinutes()) + ":" + p(dt.getSeconds());
+        }
+
+        function exportOpnameExcel() {
+            if (opnameScanResults.length === 0) { alert("Tidak ada data untuk didownload!"); return; }
+
+            // Urut dari scan paling awal ke terakhir
+            var list = opnameScanResults.slice().reverse();
+            var aoa = [["No", "No. Rangka (VIN)", "Slot DB", "Slot Fisik", "Status Match", "Waktu Scan"]];
+            list.forEach(function(r, idx) {
+                aoa.push([idx + 1, r.noRangka, r.slotDb, r.slotFisik, r.statusMatch, r.waktuScan || "-"]);
+            });
+
+            var t = new Date();
+            var tgl = t.getFullYear() + "-" + ("0" + (t.getMonth() + 1)).slice(-2) + "-" + ("0" + t.getDate()).slice(-2);
+            var namaFile = "Laporan_Stock_Opname_" + tgl;
+
+            if (typeof XLSX !== "undefined") {
+                var ws = XLSX.utils.aoa_to_sheet(aoa);
+                ws["!cols"] = [{wch:5},{wch:20},{wch:14},{wch:14},{wch:18},{wch:20}];
+                var wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "Stock Opname");
+                XLSX.writeFile(wb, namaFile + ".xlsx");
+            } else {
+                // Cadangan bila library Excel gagal dimuat: CSV (pemisah titik koma, cocok untuk Excel Indonesia)
+                var csv = "\uFEFF" + aoa.map(function(row) { return row.map(function(v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(";"); }).join("\r\n");
+                var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                var a = document.createElement("a");
+                a.href = window.URL.createObjectURL(blob);
+                a.download = namaFile + ".csv";
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
         }
 
         function updateOkkPreview() {
