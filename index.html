@@ -289,6 +289,31 @@
             </div>
         </section>
 
+        <!-- MODAL DOWNLOAD LAPORAN UNIT TERKIRIM -->
+        <div id="modal-dl-terkirim" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+            <div class="bg-white rounded-xl max-w-sm w-full p-6 space-y-4 shadow-xl">
+                <div class="flex justify-between items-center border-b pb-2">
+                    <h3 class="font-bold text-gray-900 text-sm"><i class="fa-solid fa-file-arrow-down text-green-600 mr-1"></i> Download Laporan Unit Terkirim</h3>
+                    <button type="button" onclick="dlTerkirimTutup()" class="text-gray-400 hover:text-gray-600" aria-label="Tutup"><i class="fa-solid fa-xmark text-lg"></i></button>
+                </div>
+                <div class="grid grid-cols-2 gap-3 text-xs">
+                    <div>
+                        <label for="dl-bulan" class="block font-bold text-gray-700 mb-1">Bulan:</label>
+                        <select id="dl-bulan" onchange="dlTerkirimUpdate()" class="w-full p-2 border border-gray-300 rounded bg-white focus:ring-1 focus:ring-toyota-red focus:outline-none"></select>
+                    </div>
+                    <div>
+                        <label for="dl-tahun" class="block font-bold text-gray-700 mb-1">Tahun:</label>
+                        <select id="dl-tahun" onchange="dlTerkirimUpdate()" class="w-full p-2 border border-gray-300 rounded bg-white focus:ring-1 focus:ring-toyota-red focus:outline-none"></select>
+                    </div>
+                </div>
+                <p id="dl-info" class="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded p-2">Memuat data...</p>
+                <div class="flex justify-end space-x-2 pt-2 border-t">
+                    <button type="button" onclick="dlTerkirimTutup()" class="px-3 py-1.5 bg-gray-200 text-gray-700 rounded text-xs font-bold hover:bg-gray-300">Batal</button>
+                    <button type="button" id="dl-btn-unduh" onclick="dlTerkirimUnduh()" disabled class="px-4 py-1.5 bg-green-600 text-white rounded text-xs font-bold hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"><i class="fa-solid fa-file-excel mr-1"></i> Download Excel</button>
+                </div>
+            </div>
+        </div>
+
         <!-- MODAL EDIT TANGGAL MASUK & SLOT YARD -->
         <div id="modal-edit-unit" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
             <div class="bg-white rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-xl">
@@ -1559,25 +1584,88 @@
             return Date.UTC(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
         }
 
+        var dlTerkirimData = [];
+        var NAMA_BULAN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+
+        function dlParseBulanTahun(str) {
+            var m = /^(\d{2})-(\d{2})-(\d{4})/.exec(str || "");
+            return m ? { m: +m[2], y: +m[3] } : null;
+        }
+
+        function dlTerkirimTutup() { document.getElementById("modal-dl-terkirim").classList.add("hidden"); }
+
         function downloadLaporanTerkirim() {
             if (!API_URL) { alert("URL API belum diatur."); return; }
-            var btn = document.getElementById("btn-dl-terkirim");
-            var label = btn.innerHTML;
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyiapkan...';
+            document.getElementById("modal-dl-terkirim").classList.remove("hidden");
+            document.getElementById("dl-info").innerText = "Memuat data terbaru...";
+            document.getElementById("dl-btn-unduh").disabled = true;
 
             fetch(API_URL + "?action=getAllStock")
                 .then(r => r.json())
                 .then(res => (res && res.status === "success" && res.data) ? res.data : sampleStockData)
                 .catch(() => sampleStockData)
-                .then(list => {
-                    btn.disabled = false;
-                    btn.innerHTML = label;
-                    try { buatLaporanTerkirim(list); } catch (e) { alert("Gagal membuat laporan: " + e.message); }
-                });
+                .then(list => dlTerkirimSiapkan(list));
         }
 
-        function buatLaporanTerkirim(list) {
+        function dlTerkirimSiapkan(list) {
+            dlTerkirimData = (list || []).filter(i => String(i.status || "").trim().toUpperCase() === "KELUAR");
+            var now = new Date();
+            var tahunSet = {};
+            tahunSet[now.getFullYear()] = true;
+            dlTerkirimData.forEach(r => { var x = dlParseBulanTahun(r.tanggalKeluar); if (x) tahunSet[x.y] = true; });
+            var tahunList = Object.keys(tahunSet).map(Number).sort((a, b) => b - a);
+
+            var selBulan = document.getElementById("dl-bulan");
+            var selTahun = document.getElementById("dl-tahun");
+            selBulan.innerHTML = '<option value="0">Semua Bulan</option>' + NAMA_BULAN.map((n, i) => '<option value="' + (i + 1) + '">' + n + '</option>').join("");
+            selTahun.innerHTML = '<option value="0">Semua Tahun</option>' + tahunList.map(y => '<option value="' + y + '">' + y + '</option>').join("");
+
+            // Pilihan awal: bulan terakhir yang ada unit terkirimnya (jika tidak ada, bulan ini)
+            var terbaru = dlTerkirimData.slice().sort((a, b) => parseTglSortKey(b.tanggalKeluar) - parseTglSortKey(a.tanggalKeluar))[0];
+            var def = terbaru ? dlParseBulanTahun(terbaru.tanggalKeluar) : null;
+            selTahun.value = String(def ? def.y : now.getFullYear());
+            selBulan.value = String(def ? def.m : now.getMonth() + 1);
+            dlTerkirimUpdate();
+        }
+
+        function dlTerkirimFilter() {
+            var th = +document.getElementById("dl-tahun").value;
+            var bl = +document.getElementById("dl-bulan").value;
+            return dlTerkirimData.filter(r => {
+                var x = dlParseBulanTahun(r.tanggalKeluar);
+                if (!x) return th === 0 && bl === 0;
+                if (th && x.y !== th) return false;
+                if (bl && x.m !== bl) return false;
+                return true;
+            });
+        }
+
+        function dlTerkirimLabel() {
+            var th = +document.getElementById("dl-tahun").value;
+            var bl = +document.getElementById("dl-bulan").value;
+            if (bl && th) return NAMA_BULAN[bl - 1] + " " + th;
+            if (th) return "tahun " + th;
+            if (bl) return "bulan " + NAMA_BULAN[bl - 1] + " (semua tahun)";
+            return "semua periode";
+        }
+
+        function dlTerkirimUpdate() {
+            var n = dlTerkirimFilter().length;
+            document.getElementById("dl-info").innerText = n > 0
+                ? n + " unit terkirim pada " + dlTerkirimLabel() + "."
+                : "Tidak ada unit terkirim pada " + dlTerkirimLabel() + ".";
+            document.getElementById("dl-btn-unduh").disabled = (n === 0);
+        }
+
+        function dlTerkirimUnduh() {
+            var th = +document.getElementById("dl-tahun").value;
+            var bl = +document.getElementById("dl-bulan").value;
+            var suffix = (bl && th) ? (th + "-" + ("0" + bl).slice(-2)) : th ? String(th) : bl ? (NAMA_BULAN[bl - 1] + "_Semua_Tahun") : "Semua_Periode";
+            try { buatLaporanTerkirim(dlTerkirimFilter(), suffix); dlTerkirimTutup(); }
+            catch (e) { alert("Gagal membuat laporan: " + e.message); }
+        }
+
+        function buatLaporanTerkirim(list, suffix) {
             var rows = (list || []).filter(i => String(i.status || "").trim().toUpperCase() === "KELUAR");
             if (rows.length === 0) { alert("Belum ada unit terkirim untuk didownload."); return; }
             rows.sort((a, b) => parseTglSortKey(b.tanggalKeluar) - parseTglSortKey(a.tanggalKeluar));
@@ -1590,7 +1678,7 @@
 
             var t = new Date();
             var tgl = t.getFullYear() + "-" + ("0" + (t.getMonth() + 1)).slice(-2) + "-" + ("0" + t.getDate()).slice(-2);
-            var namaFile = "Laporan_Unit_Terkirim_" + tgl;
+            var namaFile = "Laporan_Unit_Terkirim_" + (suffix || tgl);
 
             if (typeof XLSX !== "undefined") {
                 var ws = XLSX.utils.aoa_to_sheet(aoa);
