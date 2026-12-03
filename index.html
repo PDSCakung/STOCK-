@@ -14,6 +14,8 @@
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
     <!-- HTML2PDF Library -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- SheetJS (download laporan Excel) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     
     <script>
         tailwind.config = {
@@ -227,6 +229,9 @@
                         <p class="text-xs font-bold text-gray-500 uppercase tracking-wider">Total Stock Unit Terkirim</p>
                         <h3 id="metric-stock-terkirim" class="text-3xl font-extrabold text-gray-900 mt-1">0</h3>
                         <p class="text-xs text-blue-600 mt-1"><i class="fa-solid fa-truck-fast"></i> Delivered to Customer</p>
+                        <button type="button" id="btn-dl-terkirim" onclick="downloadLaporanTerkirim()" class="mt-2 bg-green-600 hover:bg-green-700 disabled:opacity-60 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center">
+                            <i class="fa-solid fa-file-arrow-down mr-1"></i> Download Laporan
+                        </button>
                     </div>
                     <div class="w-12 h-12 bg-green-50 text-green-600 rounded-lg flex items-center justify-center text-2xl">
                         <i class="fa-solid fa-truck-dispatch"></i>
@@ -286,9 +291,9 @@
 
         <!-- MODAL EDIT TANGGAL MASUK & SLOT YARD -->
         <div id="modal-edit-unit" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
-            <div class="bg-white rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <div class="bg-white rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-xl">
                 <div class="flex justify-between items-center border-b pb-2">
-                    <h3 class="font-bold text-gray-900 text-sm"><i class="fa-solid fa-pen-to-square text-toyota-red mr-1"></i> Edit Tanggal Masuk & Slot Yard</h3>
+                    <h3 class="font-bold text-gray-900 text-sm"><i class="fa-solid fa-pen-to-square text-toyota-red mr-1"></i> Edit Tanggal & Slot Yard</h3>
                     <button onclick="closeEditModal()" class="text-gray-400 hover:text-gray-600"><i class="fa-solid fa-xmark text-lg"></i></button>
                 </div>
                 <div class="space-y-3 text-xs">
@@ -297,8 +302,28 @@
                         <input type="text" id="edit-vin" readonly class="w-full p-2 bg-gray-100 border border-gray-300 rounded font-mono font-bold text-gray-700">
                     </div>
                     <div>
-                        <label class="block font-bold text-gray-700 mb-1">Tanggal Masuk:</label>
-                        <input type="date" id="edit-tgl-masuk" class="w-full p-2 border border-gray-300 rounded focus:ring-1 focus:ring-toyota-red focus:outline-none">
+                        <div class="flex items-center justify-between mb-1">
+                            <label for="edit-tgl-masuk" class="block font-bold text-gray-700">Tanggal Masuk:</label>
+                            <button type="button" onclick="setTglSekarang('edit-tgl-masuk')" class="text-[11px] font-semibold text-toyota-red hover:underline">Isi waktu sekarang</button>
+                        </div>
+                        <div class="relative">
+                            <input type="text" id="edit-tgl-masuk" inputmode="numeric" maxlength="16" autocomplete="off" placeholder="dd-mm-yyyy hh:mm" oninput="maskTglJam(this)" class="w-full p-2 pr-10 border border-gray-300 rounded focus:ring-1 focus:ring-toyota-red focus:outline-none">
+                            <button type="button" onclick="bukaPickerTgl('edit-tgl-masuk')" aria-label="Pilih dari kalender" class="absolute right-0 top-0 h-full w-10 flex items-center justify-center text-gray-400 hover:text-toyota-red"><i class="fa-solid fa-calendar-days"></i></button>
+                            <input type="datetime-local" id="edit-tgl-masuk-picker" tabindex="-1" aria-hidden="true" onchange="isiDariPicker('edit-tgl-masuk', this)" class="absolute right-0 bottom-0 w-0 h-0 opacity-0 pointer-events-none">
+                        </div>
+                        <p class="text-[10px] text-gray-400 mt-1">Format: tanggal-bulan-tahun jam:menit, contoh 31-12-2026 14:30</p>
+                    </div>
+                    <div id="edit-wrap-keluar" class="hidden">
+                        <div class="flex items-center justify-between mb-1">
+                            <label for="edit-tgl-keluar" class="block font-bold text-gray-700">Tanggal Keluar:</label>
+                            <button type="button" onclick="setTglSekarang('edit-tgl-keluar')" class="text-[11px] font-semibold text-toyota-red hover:underline">Isi waktu sekarang</button>
+                        </div>
+                        <div class="relative">
+                            <input type="text" id="edit-tgl-keluar" inputmode="numeric" maxlength="16" autocomplete="off" placeholder="dd-mm-yyyy hh:mm" oninput="maskTglJam(this)" class="w-full p-2 pr-10 border border-gray-300 rounded focus:ring-1 focus:ring-toyota-red focus:outline-none">
+                            <button type="button" onclick="bukaPickerTgl('edit-tgl-keluar')" aria-label="Pilih dari kalender" class="absolute right-0 top-0 h-full w-10 flex items-center justify-center text-gray-400 hover:text-toyota-red"><i class="fa-solid fa-calendar-days"></i></button>
+                            <input type="datetime-local" id="edit-tgl-keluar-picker" tabindex="-1" aria-hidden="true" onchange="isiDariPicker('edit-tgl-keluar', this)" class="absolute right-0 bottom-0 w-0 h-0 opacity-0 pointer-events-none">
+                        </div>
+                        <p class="text-[10px] text-gray-400 mt-1">Format: tanggal-bulan-tahun jam:menit, contoh 31-12-2026 14:30</p>
                     </div>
                     <div>
                         <label class="block font-bold text-gray-700 mb-1">Slot Yard (Slot 1 - Slot 190):</label>
@@ -1416,7 +1441,7 @@
                     <td class="p-3"><span class="bg-gray-200 text-gray-800 text-[10px] px-2 py-1 rounded font-bold">${item.slotYard || 'Unassigned'}</span></td>
                     <td class="p-3 flex flex-col items-start space-y-1">
                         <span class="${item.status && item.status.includes('Keluar') ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'} text-[10px] px-2 py-1 rounded font-bold w-full text-center">${item.status}</span>
-                        <button onclick="openEditModal('${item.noRangka}', '${item.tanggalMasuk}', '${item.slotYard}')" class="bg-gray-800 hover:bg-black text-white px-2 py-1 rounded text-[10px] font-bold transition w-full">
+                        <button onclick="openEditModal('${item.noRangka}', '${item.tanggalMasuk}', '${item.slotYard}', '${item.tanggalKeluar && item.tanggalKeluar !== '-' ? item.tanggalKeluar : ''}')" class="bg-gray-800 hover:bg-black text-white px-2 py-1 rounded text-[10px] font-bold transition w-full">
                             <i class="fa-solid fa-pen-to-square"></i> Edit
                         </button>
                     </td>
@@ -1438,10 +1463,60 @@
             renderStockTable(filtered);
         }
 
-        function openEditModal(vin, tglMasuk, slot) {
+        // ---------- Helper format tanggal: dd-MM-yyyy HH:mm ----------
+        function maskTglJam(el) {
+            var d = el.value.replace(/\D/g, "").slice(0, 12);
+            var out = d.slice(0, 2);
+            if (d.length > 2) out += "-" + d.slice(2, 4);
+            if (d.length > 4) out += "-" + d.slice(4, 8);
+            if (d.length > 8) out += " " + d.slice(8, 10);
+            if (d.length > 10) out += ":" + d.slice(10, 12);
+            el.value = out;
+        }
+
+        // "dd-MM-yyyy HH:mm:ss" (dari server) -> "dd-MM-yyyy HH:mm"
+        function tglKeFormatInput(str) {
+            var m = /^(\d{2})-(\d{2})-(\d{4})(?: (\d{2}):(\d{2})(?::\d{2})?)?$/.exec((str || "").toString().trim());
+            if (!m) return "";
+            return m[1] + "-" + m[2] + "-" + m[3] + " " + (m[4] || "00") + ":" + (m[5] || "00");
+        }
+
+        function validTglJam(str) {
+            var m = /^(\d{2})-(\d{2})-(\d{4}) (\d{2}):(\d{2})$/.exec(str);
+            if (!m) return false;
+            var d = +m[1], mo = +m[2], y = +m[3], h = +m[4], mi = +m[5];
+            if (mo < 1 || mo > 12 || h > 23 || mi > 59 || y < 2000 || y > 2100) return false;
+            var dt = new Date(y, mo - 1, d);
+            return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d;
+        }
+
+        function formatTglJamLokal(dt) {
+            var p = function(n) { return ("0" + n).slice(-2); };
+            return p(dt.getDate()) + "-" + p(dt.getMonth() + 1) + "-" + dt.getFullYear() + " " + p(dt.getHours()) + ":" + p(dt.getMinutes());
+        }
+
+        function setTglSekarang(id) { document.getElementById(id).value = formatTglJamLokal(new Date()); }
+
+        function bukaPickerTgl(id) {
+            var picker = document.getElementById(id + "-picker");
+            var cur = document.getElementById(id).value.trim();
+            var m = /^(\d{2})-(\d{2})-(\d{4}) (\d{2}):(\d{2})$/.exec(cur);
+            picker.value = (m && validTglJam(cur)) ? (m[3] + "-" + m[2] + "-" + m[1] + "T" + m[4] + ":" + m[5]) : "";
+            try { picker.showPicker(); } catch (e) { try { picker.focus(); picker.click(); } catch (e2) {} }
+        }
+
+        function isiDariPicker(id, picker) {
+            var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(picker.value || "");
+            if (m) document.getElementById(id).value = m[3] + "-" + m[2] + "-" + m[1] + " " + m[4] + ":" + m[5];
+        }
+
+        function openEditModal(vin, tglMasuk, slot, tglKeluar) {
             document.getElementById("edit-vin").value = vin;
-            document.getElementById("edit-tgl-masuk").value = tglMasuk || "";
+            document.getElementById("edit-tgl-masuk").value = tglKeFormatInput(tglMasuk);
             document.getElementById("edit-slot").value = slot || "";
+            var adaKeluar = !!(tglKeluar && tglKeluar !== "-");
+            document.getElementById("edit-wrap-keluar").classList.toggle("hidden", !adaKeluar);
+            document.getElementById("edit-tgl-keluar").value = adaKeluar ? tglKeFormatInput(tglKeluar) : "";
             document.getElementById("modal-edit-unit").classList.remove("hidden");
         }
 
@@ -1449,14 +1524,22 @@
 
         function saveUnitEdit() {
             var vin = document.getElementById("edit-vin").value;
-            var tglMasuk = document.getElementById("edit-tgl-masuk").value;
+            var tglMasuk = document.getElementById("edit-tgl-masuk").value.trim();
             var slot = document.getElementById("edit-slot").value;
+            var keluarTampil = !document.getElementById("edit-wrap-keluar").classList.contains("hidden");
+            var tglKeluar = keluarTampil ? document.getElementById("edit-tgl-keluar").value.trim() : "";
+
+            if (tglMasuk && !validTglJam(tglMasuk)) { alert("Tanggal Masuk tidak valid. Gunakan format dd-MM-yyyy hh:mm, contoh 31-12-2026 14:30"); return; }
+            if (tglKeluar && !validTglJam(tglKeluar)) { alert("Tanggal Keluar tidak valid. Gunakan format dd-MM-yyyy hh:mm, contoh 31-12-2026 14:30"); return; }
 
             if (!API_URL) return;
 
+            var payload = { action: "updateStockPosisi", vin: vin, slotYard: slot, tanggalMasuk: tglMasuk };
+            if (tglKeluar) payload.tanggalKeluar = tglKeluar;
+
             fetch(API_URL, {
                 method: "POST",
-                body: JSON.stringify({ action: "updateStockPosisi", vin: vin, slotYard: slot, tanggalMasuk: tglMasuk })
+                body: JSON.stringify(payload)
             })
             .then(res => res.json())
             .then(res => {
@@ -1465,7 +1548,67 @@
                 loadAllStockFromApi();
                 loadYardMapFromApi();
                 checkApiStatus();
+            })
+            .catch(err => alert("Gagal menyimpan perubahan. Periksa koneksi lalu coba lagi."));
+        }
+
+        // ---------- Download Laporan Unit Terkirim ----------
+        function parseTglSortKey(str) {
+            var m = /^(\d{2})-(\d{2})-(\d{4})(?: (\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(str || "");
+            if (!m) return 0;
+            return Date.UTC(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+        }
+
+        function downloadLaporanTerkirim() {
+            if (!API_URL) { alert("URL API belum diatur."); return; }
+            var btn = document.getElementById("btn-dl-terkirim");
+            var label = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyiapkan...';
+
+            fetch(API_URL + "?action=getAllStock")
+                .then(r => r.json())
+                .then(res => (res && res.status === "success" && res.data) ? res.data : sampleStockData)
+                .catch(() => sampleStockData)
+                .then(list => {
+                    btn.disabled = false;
+                    btn.innerHTML = label;
+                    try { buatLaporanTerkirim(list); } catch (e) { alert("Gagal membuat laporan: " + e.message); }
+                });
+        }
+
+        function buatLaporanTerkirim(list) {
+            var rows = (list || []).filter(i => String(i.status || "").trim().toUpperCase() === "KELUAR");
+            if (rows.length === 0) { alert("Belum ada unit terkirim untuk didownload."); return; }
+            rows.sort((a, b) => parseTglSortKey(b.tanggalKeluar) - parseTglSortKey(a.tanggalKeluar));
+
+            var aoa = [["No", "No. Rangka (VIN)", "No. Mesin", "Tipe Unit", "Warna", "Nama Customer", "Nama Sales", "Tanggal Masuk", "Tanggal Keluar", "Nama Driver"]];
+            rows.forEach((r, idx) => {
+                aoa.push([idx + 1, r.noRangka || "-", r.noMesin || "-", r.tipeUnit || "-", r.warna || "-", r.namaCustomer || "-",
+                          r.namaSales || "-", r.tanggalMasuk || "-", r.tanggalKeluar || "-", r.namaDriver || "-"]);
             });
+
+            var t = new Date();
+            var tgl = t.getFullYear() + "-" + ("0" + (t.getMonth() + 1)).slice(-2) + "-" + ("0" + t.getDate()).slice(-2);
+            var namaFile = "Laporan_Unit_Terkirim_" + tgl;
+
+            if (typeof XLSX !== "undefined") {
+                var ws = XLSX.utils.aoa_to_sheet(aoa);
+                ws["!cols"] = [{wch:5},{wch:20},{wch:16},{wch:22},{wch:16},{wch:26},{wch:22},{wch:20},{wch:20},{wch:18}];
+                var wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "Unit Terkirim");
+                XLSX.writeFile(wb, namaFile + ".xlsx");
+            } else {
+                // Cadangan bila library Excel gagal dimuat: CSV (pemisah titik koma, cocok untuk Excel Indonesia)
+                var csv = "\uFEFF" + aoa.map(row => row.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(";")).join("\r\n");
+                var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                var a = document.createElement("a");
+                a.href = window.URL.createObjectURL(blob);
+                a.download = namaFile + ".csv";
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
         }
 
         function renderYardMap() {
