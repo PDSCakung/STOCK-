@@ -235,10 +235,17 @@
                 </div>
 
                 <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex items-center justify-between sm:col-span-2 lg:col-span-1">
-                    <div>
+                    <div class="flex-1 min-w-0 pr-3">
                         <p class="text-xs font-bold text-gray-500 uppercase tracking-wider">Kapasitas Slot Yard</p>
                         <h3 id="metric-yard-capacity" class="text-3xl font-extrabold text-gray-900 mt-1">190 Slot</h3>
-                        <p class="text-xs text-gray-500 mt-1"><i class="fa-solid fa-map-location-dot"></i> Yard Map Slot 1 s/d Slot 190</p>
+                        <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold">
+                            <span class="text-red-600"><i class="fa-solid fa-circle text-[8px] mr-1"></i>Terisi: <span id="metric-yard-terisi">-</span></span>
+                            <span class="text-green-600"><i class="fa-solid fa-circle text-[8px] mr-1"></i>Kosong: <span id="metric-yard-kosong">-</span></span>
+                        </div>
+                        <div class="mt-2 w-full max-w-[240px] h-2 bg-green-100 rounded-full overflow-hidden">
+                            <div id="metric-yard-bar" class="h-full bg-red-500 rounded-full transition-all duration-500" style="width:0%"></div>
+                        </div>
+                        <p id="metric-yard-persen" class="text-[11px] text-gray-500 mt-1"><i class="fa-solid fa-map-location-dot"></i> Yard Map Slot 1 s/d Slot 190</p>
                     </div>
                     <div class="w-12 h-12 bg-red-50 text-toyota-red rounded-lg flex items-center justify-center text-2xl">
                         <i class="fa-solid fa-warehouse"></i>
@@ -1401,6 +1408,20 @@
                 .catch(err => console.error("Gagal memuat data stock:", err));
         }
 
+        // Kartu dashboard: jumlah slot terisi dan kosong (dari data Yard Map)
+        function updateYardCapacityCard() {
+            var total = 190;
+            var terisi = (yardSlotsData || []).filter(function(s) { return s.status === "Terisi" || s.status === "Stock Ada"; }).length;
+            var kosong = Math.max(total - terisi, 0);
+            var persen = Math.round(terisi / total * 100);
+            document.getElementById("metric-yard-terisi").innerText = terisi + " slot";
+            document.getElementById("metric-yard-kosong").innerText = kosong + " slot";
+            var bar = document.getElementById("metric-yard-bar");
+            bar.style.width = persen + "%";
+            bar.className = "h-full rounded-full transition-all duration-500 " + (persen >= 90 ? "bg-red-600" : persen >= 70 ? "bg-amber-500" : "bg-green-500");
+            document.getElementById("metric-yard-persen").innerText = persen + "% terisi dari " + total + " slot";
+        }
+
         function loadYardMapFromApi() {
             if (!API_URL) return;
             fetch(API_URL + "?action=getYardMap")
@@ -1408,6 +1429,7 @@
                 .then(res => {
                     if (res.status === "success" && res.slots) {
                         yardSlotsData = res.slots;
+                        updateYardCapacityCard();
                         renderYardMap();
                     }
                 })
