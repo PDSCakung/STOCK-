@@ -303,6 +303,7 @@
                         <select id="out-driver" class="w-full p-2 border border-gray-300 rounded bg-white focus:ring-1 focus:ring-toyota-red focus:outline-none">
                             <option value="">-- Pilih Driver --</option>
                             <option value="Adang Kosasih">Adang Kosasih</option>
+                            <option value="Hariman LimBers">Hariman LimBers</option>
                             <option value="M Annur">M Annur</option>
                             <option value="Uus">Uus</option>
                         </select>
@@ -314,6 +315,10 @@
                             <input type="text" id="out-bbm" inputmode="numeric" autocomplete="off" placeholder="Contoh: 150.000" oninput="maskRupiah(this)" class="w-full p-2 pl-9 border border-gray-300 rounded focus:ring-1 focus:ring-toyota-red focus:outline-none">
                         </div>
                         <p class="text-[10px] text-gray-400 mt-1">Isi sesuai BBM yang benar-benar dikeluarkan. Boleh dikosongkan.</p>
+                    </div>
+                    <div>
+                        <label for="out-ket" class="block font-bold text-gray-700 mb-1">Keterangan Tambahan:</label>
+                        <textarea id="out-ket" rows="2" maxlength="200" placeholder="Contoh: tujuan pengiriman, kondisi unit, catatan driver (opsional)" class="w-full p-2 border border-gray-300 rounded focus:ring-1 focus:ring-toyota-red focus:outline-none resize-none"></textarea>
                     </div>
                     <p class="text-[11px] text-gray-500 bg-gray-50 border border-gray-200 rounded p-2"><i class="fa-solid fa-circle-info mr-1"></i> Slot Yard otomatis dibebaskan setelah unit diproses KELUAR.</p>
                 </div>
@@ -390,6 +395,10 @@
                                 <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-semibold">Rp</span>
                                 <input type="text" id="edit-bbm" inputmode="numeric" autocomplete="off" placeholder="Contoh: 150.000" oninput="maskRupiah(this)" class="w-full p-2 pl-9 border border-gray-300 rounded focus:ring-1 focus:ring-toyota-red focus:outline-none">
                             </div>
+                        </div>
+                        <div class="mt-3">
+                            <label for="edit-ket" class="block font-bold text-gray-700 mb-1">Keterangan Tambahan:</label>
+                            <textarea id="edit-ket" rows="2" maxlength="200" class="w-full p-2 border border-gray-300 rounded focus:ring-1 focus:ring-toyota-red focus:outline-none resize-none"></textarea>
                         </div>
                     </div>
                     <div>
@@ -1457,7 +1466,8 @@
                     outHtml = `
                     <div class="text-red-600 font-bold mt-1" title="Tanggal Keluar"><i class="fa-solid fa-arrow-right-from-bracket mr-1"></i> ${item.tanggalKeluar}</div>
                     <div class="text-gray-600 mt-0.5" title="Driver Keluar"><i class="fa-solid fa-id-card mr-1"></i> ${item.namaDriver || '-'}</div>
-                    ${(item.nominalBbm !== '' && item.nominalBbm !== undefined) ? `<div class="text-amber-600 font-semibold mt-0.5" title="Nominal BBM Aktual"><i class="fa-solid fa-gas-pump mr-1"></i> Rp ${formatRupiah(item.nominalBbm)}</div>` : ''}`;
+                    ${(item.nominalBbm !== '' && item.nominalBbm !== undefined) ? `<div class="text-amber-600 font-semibold mt-0.5" title="Nominal BBM Aktual"><i class="fa-solid fa-gas-pump mr-1"></i> Rp ${formatRupiah(item.nominalBbm)}</div>` : ''}
+                    ${item.keterangan ? `<div class="text-gray-500 mt-0.5 max-w-[180px] whitespace-normal break-words" title="Keterangan Tambahan"><i class="fa-solid fa-note-sticky mr-1"></i> ${escapeHtml(item.keterangan)}</div>` : ''}`;
                 }
 
                 tr.innerHTML = `
@@ -1556,6 +1566,8 @@
             document.getElementById("edit-wrap-keluar").classList.toggle("hidden", !adaKeluar);
             document.getElementById("edit-tgl-keluar").value = adaKeluar ? tglKeFormatInput(tglKeluar) : "";
             document.getElementById("edit-bbm").value = (adaKeluar && nominalBbm !== "" && nominalBbm !== undefined) ? formatRupiah(nominalBbm) : "";
+            var itemEdit = (sampleStockData || []).find(function(x) { return x.noRangka === vin; }) || {};
+            document.getElementById("edit-ket").value = adaKeluar ? (itemEdit.keterangan || "") : "";
             document.getElementById("modal-edit-unit").classList.remove("hidden");
         }
 
@@ -1575,7 +1587,10 @@
 
             var payload = { action: "updateStockPosisi", vin: vin, slotYard: slot, tanggalMasuk: tglMasuk };
             if (tglKeluar) payload.tanggalKeluar = tglKeluar;
-            if (keluarTampil) payload.bbmAktual = parseRupiah(document.getElementById("edit-bbm").value);
+            if (keluarTampil) {
+                payload.bbmAktual = parseRupiah(document.getElementById("edit-bbm").value);
+                payload.keterangan = document.getElementById("edit-ket").value.trim();
+            }
 
             fetch(API_URL, {
                 method: "POST",
@@ -1686,11 +1701,12 @@
             if (rows.length === 0) { alert("Belum ada unit terkirim untuk didownload."); return; }
             rows.sort((a, b) => parseTglSortKey(b.tanggalKeluar) - parseTglSortKey(a.tanggalKeluar));
 
-            var aoa = [["No", "No. Rangka (VIN)", "No. Mesin", "Tipe Unit", "Warna", "Nama Customer", "Nama Sales", "Tanggal Masuk", "Tanggal Keluar", "Nama Driver", "Nominal BBM Aktual (Rp)"]];
+            var aoa = [["No", "No. Rangka (VIN)", "No. Mesin", "Tipe Unit", "Warna", "Nama Customer", "Nama Sales", "Tanggal Masuk", "Tanggal Keluar", "Nama Driver", "Nominal BBM Aktual (Rp)", "Keterangan Tambahan"]];
             rows.forEach((r, idx) => {
                 aoa.push([idx + 1, r.noRangka || "-", r.noMesin || "-", r.tipeUnit || "-", r.warna || "-", r.namaCustomer || "-",
                           r.namaSales || "-", r.tanggalMasuk || "-", r.tanggalKeluar || "-", r.namaDriver || "-",
-                          (r.nominalBbm === "" || r.nominalBbm === undefined) ? "" : Number(r.nominalBbm)]);
+                          (r.nominalBbm === "" || r.nominalBbm === undefined) ? "" : Number(r.nominalBbm),
+                          r.keterangan || ""]);
             });
 
             var t = new Date();
@@ -1699,7 +1715,7 @@
 
             if (typeof XLSX !== "undefined") {
                 var ws = XLSX.utils.aoa_to_sheet(aoa);
-                ws["!cols"] = [{wch:5},{wch:20},{wch:16},{wch:22},{wch:16},{wch:26},{wch:22},{wch:20},{wch:20},{wch:18},{wch:22}];
+                ws["!cols"] = [{wch:5},{wch:20},{wch:16},{wch:22},{wch:16},{wch:26},{wch:22},{wch:20},{wch:20},{wch:18},{wch:22},{wch:36}];
                 var wb = XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(wb, ws, "Unit Terkirim");
                 XLSX.writeFile(wb, namaFile + ".xlsx");
@@ -2539,6 +2555,10 @@
         // ==========================================
         // PROSES UNIT KELUAR 
         // ==========================================
+        function escapeHtml(t) {
+            return String(t).replace(/[&<>"']/g, function(c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
+        }
+
         function maskRupiah(el) {
             var d = el.value.replace(/\D/g, "").slice(0, 10);
             el.value = d.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
@@ -2557,6 +2577,7 @@
             document.getElementById("out-info").innerText = [item.tipeUnit, item.warna, item.namaCustomer].filter(Boolean).join(" • ");
             document.getElementById("out-driver").value = "";
             document.getElementById("out-bbm").value = "";
+            document.getElementById("out-ket").value = "";
             document.getElementById("out-btn-proses").disabled = false;
             document.getElementById("modal-unit-keluar").classList.remove("hidden");
         }
@@ -2567,6 +2588,7 @@
             var vin = document.getElementById("out-vin").value.trim();
             var driver = document.getElementById("out-driver").value; // Select Dropdown
             var bbm = parseRupiah(document.getElementById("out-bbm").value);
+            var ket = document.getElementById("out-ket").value.trim();
 
             if (!vin) { alert("No. Rangka tidak ditemukan!"); return; }
             if (!driver) { alert("Silakan pilih Nama Driver terlebih dahulu!"); return; }
@@ -2577,7 +2599,7 @@
 
             fetch(API_URL, {
                 method: "POST",
-                body: JSON.stringify({ action: "processUnitKeluar", noRangka: vin, driver: driver, bbmAktual: bbm })
+                body: JSON.stringify({ action: "processUnitKeluar", noRangka: vin, driver: driver, bbmAktual: bbm, keterangan: ket })
             })
             .then(res => res.json())
             .then(res => {
