@@ -2375,6 +2375,13 @@
             if (slotInput) slotInput.focus();
         }
 
+        // Samakan penulisan slot sebelum dibandingkan: abaikan huruf besar/kecil, spasi, tanda baca,
+        // kata "Slot", dan angka nol di depan. Contoh: "Slot 5", "slot5", "5", "05" dianggap sama.
+        function normalisasiSlot(v) {
+            var t = String(v === undefined || v === null ? "" : v).toUpperCase().replace(/SLOT/g, "").replace(/[^A-Z0-9]/g, "");
+            return /^\d+$/.test(t) ? String(parseInt(t, 10)) : t;
+        }
+
         function processOpnameItem() {
             var vin = document.getElementById("opname-vin-input").value.trim().toUpperCase();
             var slotFisik = document.getElementById("opname-slot-input").value.trim();
@@ -2382,7 +2389,7 @@
 
             var matchedUnit = sampleStockData.find(u => u.noRangka.toUpperCase() === vin || u.noRangka.toUpperCase().endsWith(vin));
             var slotDb = matchedUnit ? matchedUnit.slotYard : "Tidak Ada";
-            var statusMatch = (matchedUnit && slotDb === slotFisik) ? "Sesuai (Match)" : (matchedUnit ? "Posisi Beda" : "Unknown");
+            var statusMatch = (matchedUnit && normalisasiSlot(slotDb) === normalisasiSlot(slotFisik)) ? "Sesuai (Match)" : (matchedUnit ? "Posisi Beda" : "Unknown");
 
             opnameScanResults.unshift({ noRangka: vin, slotDb: slotDb, slotFisik: slotFisik || "-", statusMatch: statusMatch, waktuScan: formatTglJamDetikLokal(new Date()) });
             renderOpnameTable();
