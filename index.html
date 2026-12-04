@@ -247,6 +247,7 @@
                         </div>
                         <p id="metric-yard-persen" class="text-[11px] text-gray-500 mt-1"><i class="fa-solid fa-map-location-dot"></i> Yard Map Slot 1 s/d Slot 190</p>
                         <p id="metric-yard-extra" class="text-[11px] text-gray-500 mt-0.5"></p>
+                        <p id="metric-yard-selisih" class="text-[11px] text-amber-600 font-semibold mt-1"></p>
                     </div>
                     <div class="w-12 h-12 bg-red-50 text-toyota-red rounded-lg flex items-center justify-center text-2xl">
                         <i class="fa-solid fa-warehouse"></i>
@@ -1421,9 +1422,57 @@
                     if (res.status === "success" && res.data) {
                         sampleStockData = res.data;
                         renderStockTable(sampleStockData);
+                        updateYardSelisihInfo();
                     }
                 })
                 .catch(err => console.error("Gagal memuat data stock:", err));
+        }
+
+        // Samakan dengan pembacaan slot di server (angka 1-190, H-1..H-5, SR-1..SR-5), selain itu null
+        function parseSlotYardFront(v) {
+            var t = String(v === undefined || v === null ? "" : v).toUpperCase().replace(/\s+/g, " ").trim();
+            if (!t) return null;
+            var m = /^(?:SLOT\s*)?H\s*-?\s*(\d+)$/.exec(t);
+            if (m) { var nh = parseInt(m[1], 10); return (nh >= 1 && nh <= 5) ? "H-" + nh : null; }
+            m = /^(?:SHOWROOM|SR)\s*-?\s*(\d+)$/.exec(t);
+            if (m) { var ns = parseInt(m[1], 10); return (ns >= 1 && ns <= 5) ? "SR-" + ns : null; }
+            var d = t.replace(/\D/g, "");
+            if (!d) return null;
+            var n = parseInt(d, 10);
+            return (n >= 1 && n <= 190) ? n : null;
+        }
+
+        // Unit yang ada di yard tapi belum punya slot sah, dan unit yang berbagi slot yang sama
+        function hitungSelisihSlot() {
+            var perSlot = {}, tanpaSlot = [], gandaList = [], extra = 0;
+            (sampleStockData || []).forEach(function(u) {
+                if (String(u.status || "").trim().toUpperCase() === "KELUAR") return;
+                var k = parseSlotYardFront(u.slotYard);
+                if (k === null) { tanpaSlot.push(u); return; }
+                (perSlot[k] = perSlot[k] || []).push(u);
+            });
+            Object.keys(perSlot).forEach(function(k) {
+                if (perSlot[k].length > 1) { gandaList = gandaList.concat(perSlot[k]); extra += perSlot[k].length - 1; }
+            });
+            return { tanpaSlot: tanpaSlot, gandaList: gandaList, extra: extra };
+        }
+
+        function updateYardSelisihInfo() {
+            var el = document.getElementById("metric-yard-selisih");
+            if (!el) return;
+            var h = hitungSelisihSlot();
+            if (h.tanpaSlot.length === 0 && h.extra === 0) { el.className = "text-[11px] text-green-600 font-semibold mt-1"; el.innerText = "Semua unit stock sudah punya slot."; return; }
+            el.className = "text-[11px] text-amber-600 font-semibold mt-1";
+            el.innerHTML = "Unit belum punya slot: " + h.tanpaSlot.length + " • Unit satu slot dengan unit lain: " + h.extra +
+                ' <a href="#" onclick="tampilkanUnitSelisihSlot(); return false;" class="underline text-blue-600">Lihat unitnya</a>';
+        }
+
+        // Tampilkan di tabel dashboard hanya unit tanpa slot / slot ganda (tekan Refresh untuk kembali)
+        function tampilkanUnitSelisihSlot() {
+            var h = hitungSelisihSlot();
+            renderStockTable(h.tanpaSlot.concat(h.gandaList));
+            var tbl = document.getElementById("dash-search");
+            if (tbl) tbl.scrollIntoView({ behavior: "smooth", block: "center" });
         }
 
         // Kartu dashboard: jumlah slot terisi dan kosong (dari data Yard Map)
@@ -1442,6 +1491,7 @@
             bar.className = "h-full rounded-full transition-all duration-500 " + (persen >= 90 ? "bg-red-600" : persen >= 70 ? "bg-amber-500" : "bg-green-500");
             document.getElementById("metric-yard-persen").innerText = persen + "% terisi dari " + total + " slot";
             document.getElementById("metric-yard-extra").innerText = "Area H: " + terisiH + "/5 terisi • Showroom: " + terisiSr + "/5 terisi";
+            updateYardSelisihInfo();
         }
 
         function loadYardMapFromApi() {
