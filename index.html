@@ -246,6 +246,7 @@
                             <div id="metric-yard-bar" class="h-full bg-red-500 rounded-full transition-all duration-500" style="width:0%"></div>
                         </div>
                         <p id="metric-yard-persen" class="text-[11px] text-gray-500 mt-1"><i class="fa-solid fa-map-location-dot"></i> Yard Map Slot 1 s/d Slot 190</p>
+                        <p id="metric-yard-extra" class="text-[11px] text-gray-500 mt-0.5"></p>
                     </div>
                     <div class="w-12 h-12 bg-red-50 text-toyota-red rounded-lg flex items-center justify-center text-2xl">
                         <i class="fa-solid fa-warehouse"></i>
@@ -291,6 +292,11 @@
                 </div>
             </div>
         </section>
+
+        <datalist id="slot-extra-options">
+            <option value="H-1"><option value="H-2"><option value="H-3"><option value="H-4"><option value="H-5">
+            <option value="Showroom 1"><option value="Showroom 2"><option value="Showroom 3"><option value="Showroom 4"><option value="Showroom 5">
+        </datalist>
 
         <!-- MODAL UNIT KELUAR (dibuka dari kolom Status / Aksi) -->
         <div id="modal-unit-keluar" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
@@ -409,8 +415,8 @@
                         </div>
                     </div>
                     <div>
-                        <label class="block font-bold text-gray-700 mb-1">Slot Yard (Slot 1 - Slot 190):</label>
-                        <input type="text" id="edit-slot" placeholder="Contoh: Slot 12" class="w-full p-2 border border-gray-300 rounded focus:ring-1 focus:ring-toyota-red focus:outline-none">
+                        <label class="block font-bold text-gray-700 mb-1">Slot Yard (Slot 1 - 190, H-1 s/d H-5, Showroom 1 s/d 5):</label>
+                        <input type="text" id="edit-slot" list="slot-extra-options" placeholder="Contoh: Slot 12 / H-1 / Showroom 1" class="w-full p-2 border border-gray-300 rounded focus:ring-1 focus:ring-toyota-red focus:outline-none">
                     </div>
                 </div>
                 <div class="flex justify-end space-x-2 pt-2 border-t">
@@ -499,7 +505,7 @@
             <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
                 <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
                     <div>
-                        <h2 class="font-bold text-lg text-gray-900"><i class="fa-solid fa-warehouse text-toyota-red mr-2"></i> Map Yard (Denah Area Parkir Slot 1 - 190)</h2>
+                        <h2 class="font-bold text-lg text-gray-900"><i class="fa-solid fa-warehouse text-toyota-red mr-2"></i> Map Yard (Denah Area Parkir Slot 1 - 190, Area H & Showroom)</h2>
                         <p class="text-xs text-gray-500">Klik slot parkir mana saja untuk melihat Detail No. Rangka, Tipe Unit, Warna, dan Customer</p>
                     </div>
 
@@ -517,6 +523,18 @@
                     <div class="flex items-center space-x-1.5">
                         <span class="w-3.5 h-3.5 rounded bg-red-600 inline-block"></span>
                         <span>Stock Ada (Terisi)</span>
+                    </div>
+                </div>
+
+                <!-- Area tambahan: H-1..H-5 dan Showroom 1..5 -->
+                <div id="yard-extra" class="grid grid-cols-1 md:grid-cols-2 gap-4 border-b border-gray-100 pb-4">
+                    <div>
+                        <h3 class="text-xs font-bold text-gray-700 mb-2"><i class="fa-solid fa-square-parking text-toyota-red mr-1"></i> Area H (H-1 s/d H-5)</h3>
+                        <div id="yard-grid-h" class="grid grid-cols-5 gap-2"></div>
+                    </div>
+                    <div>
+                        <h3 class="text-xs font-bold text-gray-700 mb-2"><i class="fa-solid fa-store text-toyota-red mr-1"></i> Showroom (1 s/d 5)</h3>
+                        <div id="yard-grid-showroom" class="grid grid-cols-5 gap-2"></div>
                     </div>
                 </div>
 
@@ -929,8 +947,8 @@
                                 <input type="text" id="opname-vin-input" placeholder="Scan/Ketik VIN..." class="w-full p-2 border rounded text-xs font-mono">
                             </div>
                             <div>
-                                <label class="block text-[11px] text-gray-600 mb-1">Slot Fisik Ditemukan (1 - 190):</label>
-                                <input type="text" id="opname-slot-input" placeholder="Contoh: Slot 25" class="w-full p-2 border rounded text-xs">
+                                <label class="block text-[11px] text-gray-600 mb-1">Slot Fisik Ditemukan (1 - 190, H-1..5, Showroom 1..5):</label>
+                                <input type="text" id="opname-slot-input" list="slot-extra-options" placeholder="Contoh: Slot 25 / H-1 / Showroom 1" class="w-full p-2 border rounded text-xs">
                             </div>
                             <button onclick="processOpnameItem()" class="w-full bg-toyota-red hover:bg-red-700 text-white py-2 rounded text-xs font-bold">
                                 <i class="fa-solid fa-check mr-1"></i> Verifikasi Unit
@@ -1411,7 +1429,10 @@
         // Kartu dashboard: jumlah slot terisi dan kosong (dari data Yard Map)
         function updateYardCapacityCard() {
             var total = 190;
-            var terisi = (yardSlotsData || []).filter(function(s) { return s.status === "Terisi" || s.status === "Stock Ada"; }).length;
+            var isi = function(s) { return s.status === "Terisi" || s.status === "Stock Ada"; };
+            var terisi = (yardSlotsData || []).filter(function(s) { return typeof s.slotId === "number" && isi(s); }).length;
+            var terisiH = (yardSlotsData || []).filter(function(s) { return String(s.slotId).indexOf("H-") === 0 && isi(s); }).length;
+            var terisiSr = (yardSlotsData || []).filter(function(s) { return String(s.slotId).indexOf("SR-") === 0 && isi(s); }).length;
             var kosong = Math.max(total - terisi, 0);
             var persen = Math.round(terisi / total * 100);
             document.getElementById("metric-yard-terisi").innerText = terisi + " slot";
@@ -1420,6 +1441,7 @@
             bar.style.width = persen + "%";
             bar.className = "h-full rounded-full transition-all duration-500 " + (persen >= 90 ? "bg-red-600" : persen >= 70 ? "bg-amber-500" : "bg-green-500");
             document.getElementById("metric-yard-persen").innerText = persen + "% terisi dari " + total + " slot";
+            document.getElementById("metric-yard-extra").innerText = "Area H: " + terisiH + "/5 terisi • Showroom: " + terisiSr + "/5 terisi";
         }
 
         function loadYardMapFromApi() {
@@ -1595,10 +1617,20 @@
 
         function closeEditModal() { document.getElementById("modal-edit-unit").classList.add("hidden"); }
 
+        // Rapikan penulisan area tambahan: "h1"->"H-1", "sr 2"/"showroom2"->"Showroom 2". Slot lain dibiarkan.
+        function kanonSlotYard(v) {
+            var t = String(v || "").toUpperCase().replace(/\s+/g, " ").trim();
+            var m = /^(?:SLOT\s*)?H\s*-?\s*([1-5])$/.exec(t);
+            if (m) return "H-" + m[1];
+            m = /^(?:SHOWROOM|SR)\s*-?\s*([1-5])$/.exec(t);
+            if (m) return "Showroom " + m[1];
+            return String(v || "").trim();
+        }
+
         function saveUnitEdit() {
             var vin = document.getElementById("edit-vin").value;
             var tglMasuk = document.getElementById("edit-tgl-masuk").value.trim();
-            var slot = document.getElementById("edit-slot").value;
+            var slot = kanonSlotYard(document.getElementById("edit-slot").value);
             var keluarTampil = !document.getElementById("edit-wrap-keluar").classList.contains("hidden");
             var tglKeluar = keluarTampil ? document.getElementById("edit-tgl-keluar").value.trim() : "";
 
@@ -1754,28 +1786,43 @@
             }
         }
 
+        // Nama tampilan slot: angka -> "Slot n", "H-n" -> "Area H-n", "SR-n" -> "Showroom n"
+        function labelSlotYard(id) {
+            var t = String(id);
+            if (t.indexOf("SR-") === 0) return "Showroom " + t.slice(3);
+            if (t.indexOf("H-") === 0) return "Area " + t;
+            return "Slot " + t;
+        }
+
         function renderYardMap() {
-            var grid = document.getElementById("yard-grid");
-            grid.innerHTML = "";
             var search = document.getElementById("yard-search").value.toLowerCase();
 
-            for (var i = 1; i <= 190; i++) {
-                var slotName = "Slot " + i;
-                var slotObj = yardSlotsData.find(s => s.slotId == i);
-                var isOccupied = slotObj ? (slotObj.status === "Stock Ada" || slotObj.status === "Terisi") : false;
-                var vinInSlot = slotObj ? slotObj.noRangka : "";
+            function isiGrid(gridId, daftarId, labelKotak) {
+                var grid = document.getElementById(gridId);
+                grid.innerHTML = "";
+                daftarId.forEach(function(id) {
+                    var slotObj = yardSlotsData.find(s => s.slotId == id);
+                    var isOccupied = slotObj ? (slotObj.status === "Stock Ada" || slotObj.status === "Terisi") : false;
+                    var vinInSlot = slotObj ? slotObj.noRangka : "";
+                    var kotak = labelKotak(id);
 
-                if (search && !slotName.toLowerCase().includes(search) && !vinInSlot.toLowerCase().includes(search)) continue;
+                    if (search && !(kotak + " " + labelSlotYard(id)).toLowerCase().includes(search) && !vinInSlot.toLowerCase().includes(search)) return;
 
-                var div = document.createElement("div");
-                div.className = `slot-box border rounded p-1.5 text-center text-[10px] font-bold ${isOccupied ? 'bg-red-500 text-white border-red-600' : 'bg-green-100 text-green-800 border-green-300'}`;
-                div.setAttribute("onclick", `openYardSlotDetail(${i})`);
-                div.innerHTML = `
-                    <div>S-${i}</div>
-                    <div class="text-[8px] font-normal opacity-90 truncate">${isOccupied ? (vinInSlot ? vinInSlot.slice(-5) : 'Terisi') : 'Kosong'}</div>
-                `;
-                grid.appendChild(div);
+                    var div = document.createElement("div");
+                    div.className = `slot-box border rounded p-1.5 text-center text-[10px] font-bold ${isOccupied ? 'bg-red-500 text-white border-red-600' : 'bg-green-100 text-green-800 border-green-300'}`;
+                    div.setAttribute("onclick", `openYardSlotDetail('${id}')`);
+                    div.innerHTML = `
+                        <div>${kotak}</div>
+                        <div class="text-[8px] font-normal opacity-90 truncate">${isOccupied ? (vinInSlot ? vinInSlot.slice(-5) : 'Terisi') : 'Kosong'}</div>
+                    `;
+                    grid.appendChild(div);
+                });
             }
+
+            var utama = []; for (var i = 1; i <= 190; i++) utama.push(i);
+            isiGrid("yard-grid", utama, function(id) { return "S-" + id; });
+            isiGrid("yard-grid-h", ["H-1", "H-2", "H-3", "H-4", "H-5"], function(id) { return id; });
+            isiGrid("yard-grid-showroom", ["SR-1", "SR-2", "SR-3", "SR-4", "SR-5"], function(id) { return "Showroom " + id.slice(3); });
         }
 
         function openYardSlotDetail(slotNum) {
@@ -1785,7 +1832,7 @@
 
             var unitDetail = sampleStockData.find(u => u.noRangka && vin && (u.noRangka.toUpperCase() === vin.toUpperCase() || u.noRangka.toUpperCase().endsWith(vin.toUpperCase())));
 
-            document.getElementById("yard-modal-slot").innerText = "Slot " + slotNum;
+            document.getElementById("yard-modal-slot").innerText = labelSlotYard(slotNum);
             var statusSpan = document.getElementById("yard-modal-status");
             if (isOccupied) {
                 statusSpan.innerText = "Stock Ada (Terisi)";
@@ -2417,6 +2464,7 @@
         // kata "Slot", dan angka nol di depan. Contoh: "Slot 5", "slot5", "5", "05" dianggap sama.
         function normalisasiSlot(v) {
             var t = String(v === undefined || v === null ? "" : v).toUpperCase().replace(/SLOT/g, "").replace(/[^A-Z0-9]/g, "");
+            t = t.replace(/^SHOWROOM/, "SR"); // "Showroom 1" = "SR-1"
             return /^\d+$/.test(t) ? String(parseInt(t, 10)) : t;
         }
 
